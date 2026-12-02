@@ -1,72 +1,27 @@
-# GC-MS 混合物识别工具
+# GC-MS 混合物识别本地演示
 
-基于 1D CNN 的 GC-MS 二元混合物成分识别 Web 工具（MVP）。
+[项目主页](../README.md) · [English](../README_EN.md) · [Deutsch](../README_DE.md)
 
-## 定位
+Flask 研究原型，不适合实际定性或定量检测。其输出解读和实测结果的限制见项目主页。
 
-实验验证用工具，用于快速测试"上传色谱 → 识别混合成分"的完整流程。
-当前模型在合成数据上的成分对识别准确率约 99%，比例预测仍在优化中。
-**不是生产系统**，结果仅供实验参考。
+## 启动前
 
-## 启动
+- 准备与 [推理代码](inference.py) 的 `OverlayCNN` 和输出类数兼容的可信 PyTorch checkpoint；Transformer 权重不能直接加载。
+- 保持训练时的类索引顺序。建议把训练生成的 `A_names.npy` 和 checkpoint 放同一目录；仅当 `SAMPLE_DIR` 中按文件名排序的工作簿与训练时的标签完全一致时，才使用文件名回退。
+- [启动代码](app.py) 默认读取 `outputs/cnn_B87_baseline/best_model.pth`，而 [B 组训练脚本](../CNN_B.py) 默认写到 `outputs/cnn_B_baseline/`。使用实际权重路径，不要把二者当作同一路径。仓库未附演示用权重。
+
+在项目根目录，用已激活的 Python 环境安装依赖并运行：
 
 ```bash
-cd webapp
-python app.py
-# 浏览器打开 http://127.0.0.1:5000
+python -m pip install -r requirements.txt flask
+MODEL_PATH="/absolute/path/best_model.pth" SAMPLE_DIR="/absolute/path/reference-samples" python webapp/app.py
 ```
 
-如果使用 conda 环境：
-```bash
-/path/to/miniconda3/envs/ai_env/python.exe app.py
-```
+PowerShell 用户可先设置 `$env:MODEL_PATH` 和 `$env:SAMPLE_DIR`，再执行 `python webapp/app.py`。本地打开 <http://127.0.0.1:5000>。Flask 在调试模式运行，不应直接对公网开放。
 
-## 依赖
+## 输入与输出
 
-- Python 3.8+
-- flask
-- torch
-- numpy, pandas, scipy, matplotlib, openpyxl
-
-安装：
-```bash
-pip install flask torch numpy pandas scipy matplotlib openpyxl
-```
-
-## 输入格式
-
-Excel 文件（.xlsx / .xls），需包含以下列：
-- RT 列：列名含 `rt` 或 `保留时间(分钟)`
-- 强度列：列名含 `归一化强度(10^8)` 或 `intensity`
-
-与 `GCMS_单个样本数据/` 目录下的文件格式一致。
-
-## 当前模型
-
-| 项目 | 内容 |
-|------|------|
-| 模型 | CNN-OrderInv v1 |
-| Loss | Order-invariant loss |
-| 输入 | RT-TIC 1D（1000 点） |
-| 样本库 | 9 类 |
-| 模型文件 | `outputs/cnn_r80_orderinv/best_model.pth` |
-
-## 环境变量（可选）
-
-| 变量 | 默认值 | 说明 |
-|------|--------|------|
-| `MODEL_PATH` | `../outputs/cnn_r80_orderinv/best_model.pth` | 模型文件路径 |
-| `SAMPLE_DIR` | `../GCMS_单个样本数据` | 样本库目录 |
-
-## 文件结构
-
-```
-webapp/
-├── app.py           # Flask 路由
-├── inference.py     # 模型加载 + 预处理 + 推理
-├── templates/
-│   ├── index.html   # 上传页
-│   └── result.html  # 结果页
-├── static/          # 生成的图表
-└── README.md
-```
+- 使用有权使用的工作簿（`.xlsx` 或 `.xls`，上传请求上限 16 MiB），建议第一张表用数值列 `RT`（分钟，不重复）和 `Intensity`，同训练数据保持一致的强度口径。`.xlsx` 使用 openpyxl，旧版 `.xls` 需要 xlrd。
+- 线性插值到 4–50 分钟间的 1,000 个均匀采样点；测量范围外补零。
+- 页面展示两个分类头各自的候选和 softmax 分数。两头独立取第一名，可能重复；这些分数不是整个成分对的联合置信度，也没有验证为真实样本的可靠性指标。
+- 比例是合成色谱叠加权重的估计，不是经过实测标定的质量分数或体积分数。演示会把处理后的色谱图写入 `webapp/static/`；共享环境中请避免使用敏感样本。
